@@ -73,3 +73,9 @@ def test_prefer_server_ciphers_renders_on_or_off(tmp_path, value, rendered):
     assert rendered_tls_directives(tmp_path, CERYX_TLS_PREFER_SERVER_CIPHERS=value) == [
         f"ssl_prefer_server_ciphers {rendered};"
     ]
+
+
+def test_post_quantum_key_exchange_renders_as_is(tmp_path):
+    assert rendered_tls_directives(
+        tmp_path, CERYX_TLS_ECDH_CURVE="X25519MLKEM768:X25519"
+    ) == ["ssl_ecdh_curve X25519MLKEM768:X25519;"]

@@ -1,6 +1,6 @@
 FROM ghcr.io/jwilder/dockerize:v0.16.0@sha256:89fc44b7cee99c8f68c9e895f6065e9b512594f368b774851b6dc639569b626f AS dockerize
 
-FROM ubuntu:24.04 AS runtime
+FROM ubuntu:26.04 AS runtime
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG user=www-data
@@ -34,7 +34,7 @@ RUN --mount=type=bind,source=bin/install-luarocks.sh,target=/tmp/install-luarock
     lua5.1 \
     liblua5.1-0-dev \
     luarocks \
-    nginx=1.24.0-2ubuntu7.21 \
+    nginx \
     openssl \
     sqlite3 \
     libsqlite3-dev \
