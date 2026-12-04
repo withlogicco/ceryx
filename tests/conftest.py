@@ -127,14 +127,14 @@ def kill_stray_ceryx_processes():
             )
 
 
-def render_nginx_config(env):
-    """Render every template to the same path under CONFIG_ROOT."""
+def render_nginx_config(env, config_root=CONFIG_ROOT):
+    """Render every template to the same path under config_root."""
     arguments = ["/usr/local/bin/dockerize"]
     for directory, _, files in os.walk(TEMPLATES_DIR):
         for name in sorted(files):
             template = os.path.join(directory, name)
             destination = os.path.join(
-                CONFIG_ROOT, os.path.relpath(template, TEMPLATES_DIR)
+                config_root, os.path.relpath(template, TEMPLATES_DIR)
             )
             os.makedirs(os.path.dirname(destination), exist_ok=True)
             arguments += ["-template", f"{template}:{destination}"]
