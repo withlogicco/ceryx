@@ -1,6 +1,17 @@
 FROM ghcr.io/jwilder/dockerize:v0.16.0@sha256:89fc44b7cee99c8f68c9e895f6065e9b512594f368b774851b6dc639569b626f AS dockerize
 
-FROM ubuntu:26.04 AS runtime
+FROM ubuntu:26.04 AS base
+
+# Ubuntu's nginx, rebuilt so certificate lookups can yield during the TLS handshake with Redis. See vendor/nginx/patches/ssl_cert_cb_yield.patch.
+FROM base AS nginx
+
+ARG NGINX_PACKAGER="Ceryx <builds@ceryx.dev>"
+
+RUN --mount=type=bind,source=bin/build-nginx.sh,target=/tmp/build-nginx.sh \
+    --mount=type=bind,source=vendor/nginx/patches/ssl_cert_cb_yield.patch,target=/tmp/ssl_cert_cb_yield.patch \
+    NGINX_PACKAGER="${NGINX_PACKAGER}" bash /tmp/build-nginx.sh /opt/nginx-debs /tmp/ssl_cert_cb_yield.patch
+
+FROM base AS runtime
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG user=www-data
@@ -12,6 +23,7 @@ RUN find /etc/apt \( -name '*.list' -o -name '*.sources' \) -type f -exec sed -i
     -e 's|https://security.ubuntu.com/ubuntu|http://security.ubuntu.com/ubuntu|g' {} + || true
 
 RUN --mount=type=bind,source=bin/install-luarocks.sh,target=/tmp/install-luarocks.sh \
+    --mount=type=bind,from=nginx,source=/opt/nginx-debs,target=/tmp/nginx-debs \
     apt-get update && \
     apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -29,12 +41,12 @@ RUN --mount=type=bind,source=bin/install-luarocks.sh,target=/tmp/install-luarock
     lua-cjson \
     lua-resty-core \
     lua-resty-lrucache \
-    lua-nginx-redis \
     luajit \
     lua5.1 \
     liblua5.1-0-dev \
     luarocks \
-    nginx \
+    /tmp/nginx-debs/nginx_*.deb \
+    /tmp/nginx-debs/nginx-common_*.deb \
     openssl \
     sqlite3 \
     libsqlite3-dev \

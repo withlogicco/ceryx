@@ -42,9 +42,14 @@ install_lua_resty_auto_ssl() {
     # codeload.github.com and that host is transiently unreachable. Keep the
     # same dependency/version, but pre-seed the exact archive and patch only the
     # download command to copy the cached archive instead of re-downloading it.
+    # sockproc declares its SIGCHLD handler as `void proc_exit()`, which C23
+    # (GCC 15's default) reads as taking no arguments and rejects; build it as
+    # C17.
     sed -i \
-        's|curl -sSLo sockproc-$(SOCKPROC_VERSION).tar.gz "https://github.com/juce/sockproc/archive/$(SOCKPROC_VERSION).tar.gz"|cp '"${sockproc_tarball}"' sockproc-$(SOCKPROC_VERSION).tar.gz|' \
+        -e 's|curl -sSLo sockproc-$(SOCKPROC_VERSION).tar.gz "https://github.com/juce/sockproc/archive/$(SOCKPROC_VERSION).tar.gz"|cp '"${sockproc_tarball}"' sockproc-$(SOCKPROC_VERSION).tar.gz|' \
+        -e 's|cd $(BUILD_DIR)/sockproc-$(SOCKPROC_VERSION) \&\& make$|cd $(BUILD_DIR)/sockproc-$(SOCKPROC_VERSION) \&\& make CC="$(CC) -std=gnu17"|' \
         Makefile
+    grep -q -- '-std=gnu17' Makefile
 
     luarocks --lua-version="${lua_version}" make "lua-resty-auto-ssl-${version}.rockspec"
 }
