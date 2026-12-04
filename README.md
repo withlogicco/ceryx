@@ -91,7 +91,7 @@ Ceryx is configured with environment variables.
 | `CERYX_TLS_CIPHERS` | `HIGH:!aNULL:!MD5` | TLSv1.2 ciphers, in OpenSSL format, e.g. `ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384`. Doesn't apply to TLSv1.3. |
 | `CERYX_TLS_CIPHERSUITES` | OpenSSL's | TLSv1.3 cipher suites, e.g. `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`. |
 | `CERYX_TLS_PREFER_SERVER_CIPHERS` | `false` | Set to `true` to pick ciphers in Ceryx's order rather than the client's. |
-| `CERYX_TLS_ECDH_CURVE` | `auto` | Curves for ECDHE key exchange, e.g. `X25519:secp384r1`. |
+| `CERYX_TLS_ECDH_CURVE` | OpenSSL's | Groups for key exchange, in preference order, e.g. `X25519:secp384r1`. OpenSSL's default prefers post-quantum `X25519MLKEM768` (ML-KEM) and falls back to classical groups for clients without it. |
 | `CERYX_TLS_DHPARAM` | None | DH parameters file (PEM), which DHE ciphers need, e.g. `/etc/ceryx/ssl/dhparam.pem`. Mount it into the container. |
 | `CERYX_MAX_REQUEST_BODY_SIZE` | `100m` | Largest request body Ceryx accepts. |
 | `CERYX_DNS_RESOLVER` | `127.0.0.11` | DNS server for resolving targets (Docker's by default). |

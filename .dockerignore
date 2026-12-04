@@ -2,6 +2,7 @@
 *
 !bin/
 !src/
+!vendor/
 !tests/
 !docs/openapi.yaml
 !pyproject.toml
