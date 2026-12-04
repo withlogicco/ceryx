@@ -30,7 +30,7 @@ RUN --mount=type=bind,source=bin/install-luarocks.sh,target=/tmp/install-luarock
     lua-resty-core \
     lua-resty-lrucache \
     lua-nginx-redis \
-    luajit2 \
+    luajit \
     lua5.1 \
     liblua5.1-0-dev \
     luarocks \
