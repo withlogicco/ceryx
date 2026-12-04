@@ -86,6 +86,10 @@ RUN apt-get update && \
     -out /etc/ceryx/ssl/default.crt && \
     rm -rf /var/lib/apt/lists/*
 
+# The tests render src/templates with dockerize, like the entrypoint does.
+COPY --link --from=ghcr.io/jwilder/dockerize:v0.16.0@sha256:89fc44b7cee99c8f68c9e895f6065e9b512594f368b774851b6dc639569b626f \
+    /usr/bin/dockerize /usr/local/bin/dockerize
+
 # The uv cache mount makes a re-sync after a pyproject.toml-only change (for
 # example pytest settings) a local copy. CI builders start with an empty
 # cache mount; type=gha caches layers, not cache mounts.
@@ -97,6 +101,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # pytest reads its settings from pyproject.toml.
 COPY pyproject.toml ./
 COPY tests ./tests
+COPY src/templates ./src/templates
 COPY docs/openapi.yaml ./docs/openapi.yaml
 
 CMD ["pytest", "tests/"]
