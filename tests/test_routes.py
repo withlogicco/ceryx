@@ -43,6 +43,21 @@ class TestRoutes:
         assert upstream_response.status_code == ceryx_response.status_code
         assert upstream_response.json() == ceryx_response.json()
 
+    def test_acme_challenge_is_proxied_without_lets_encrypt(
+        self, backend, client, api_url, test_host, mock_upstream
+    ):
+        """
+        With Let's Encrypt disabled, Ceryx should route ACME challenge requests
+        like any other, so the backend can answer its own challenges.
+        """
+        route_data = {"source": test_host, "target": mock_upstream}
+        assert requests.post(api_url, json=route_data).status_code == 201
+
+        response = client.get(f"http://{test_host}/.well-known/acme-challenge/token")
+
+        assert response.status_code == 200
+        assert response.headers["X-Test-Header"] == "mock-upstream"
+
     def test_redirect(self, backend, client, api_url, test_host):
         """
         Ceryx should respond with 301 status and the appropriate `Location` header
