@@ -28,7 +28,7 @@ local exports = {}
 local settings_fields = {"certificate_path", "key_path"}
 
 --- Legacy: Get Redis key for host (backward compatibility)
-function getRedisKeyForHost(host)
+local function getRedisKeyForHost(host)
     if redis_ok then
         return redis.prefix .. ":settings:" .. host
     end
@@ -114,7 +114,7 @@ end
 -- First tries JWK storage, then falls back to file paths
 -- @param host The hostname
 -- @return data table {certificate, key} or nil
-function getCertificatesForHost(host)
+local function getCertificatesForHost(host)
     ngx.log(ngx.DEBUG, "Looking for SSL certificate for " .. host)
     
     -- Try JWK storage first
@@ -140,7 +140,7 @@ end
 --- Get the certificate stored for exactly this host (no wildcard or file fallback)
 -- @param host The hostname
 -- @return data table {certificate, key, chain, meta} or nil
-function getStoredCertificate(host)
+local function getStoredCertificate(host)
     return getCertificatesFromStorage(host, false)
 end
 
@@ -151,7 +151,7 @@ end
 -- @param chain Optional PEM-encoded certificate chain
 -- @param meta Optional metadata {vendor, san, expires_at}
 -- @return boolean success
-function storeCertificate(host, certificate, key, chain, meta)
+local function storeCertificate(host, certificate, key, chain, meta)
     local cert_bundle = {
         certificate = certificate,
         private_key = key,
@@ -167,20 +167,20 @@ end
 --- Delete a certificate for a host
 -- @param host The hostname
 -- @return boolean success
-function deleteCertificate(host)
+local function deleteCertificate(host)
     return storage.delete_certificate(host)
 end
 
 --- List all certificates
 -- @return Array of certificate records
-function listCertificates()
+local function listCertificates()
     return storage.list_certificates()
 end
 
 --- Check if a certificate exists for a host
 -- @param host The hostname
 -- @return boolean
-function hasCertificate(host)
+local function hasCertificate(host)
     local data = getCertificatesFromStorage(host)
     if data then
         return true

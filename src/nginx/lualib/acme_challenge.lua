@@ -1,1 +1,1 @@
-auto_ssl:challenge_server()
+require("letsencrypt"):challenge_server()

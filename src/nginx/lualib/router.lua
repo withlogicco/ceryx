@@ -10,24 +10,24 @@ local is_not_https = (ngx.var.scheme ~= "https")
 
 mtls.enforce(host)
 
-function formatTarget(target)
+local function formatTarget(target)
     target = utils.ensure_protocol(target)
     target = utils.ensure_no_trailing_slash(target)
 
     return target .. ngx.var.request_uri
 end
 
-function redirect(source, target)
+local function redirect(source, target)
     ngx.log(ngx.INFO, "Redirecting request for " .. source .. " to " .. target .. ".")
     return ngx.redirect(target, ngx.HTTP_MOVED_PERMANENTLY)
 end
 
-function proxy(source, target)
+local function proxy(source, target)
     ngx.var.target = target
     ngx.log(ngx.INFO, "Proxying request for " .. source .. " to " .. target .. ".")
 end
 
-function routeRequest(source, target, mode)
+local function routeRequest(source, target, mode)
     ngx.log(ngx.DEBUG, "Received " .. mode .. " routing request from " .. source .. " to " .. target)
 
     target = formatTarget(target)

@@ -5,6 +5,7 @@
 !vendor/
 !tests/
 !docs/openapi.yaml
+!.luacheckrc
 !pyproject.toml
 !uv.lock
 

@@ -26,6 +26,16 @@ The `[tool.pytest]` table in `pyproject.toml` excludes `lets_encrypt` by default
 CERYX_LE_STAGING_DOMAIN=example.com pytest -m lets_encrypt
 ```
 
+## Lua globals
+
+No Lua module may write to `_G`: request code that does gets a "writing a global Lua variable" warning from NGINX and races with other requests. CI checks this with [luacheck](https://github.com/lunarmodules/luacheck) over `src/nginx/lualib`, using `.luacheckrc`. Run it with:
+
+```sh
+docker compose -f compose.test.yml run --rm --no-deps test luacheck src/nginx/lualib
+```
+
+luacheck only sees `src/nginx/lualib`, so keep Lua code there rather than inline in the NGINX templates. Load a library that sets globals itself (like `lsqlite3`) in `init_by_lua_block` in `src/templates/nginx/nginx.conf`, where NGINX allows global writes.
+
 ## API contract
 
 `test_openapi.py` checks the API against `docs/openapi.yaml`, read from `CERYX_TEST_OPENAPI_SPEC` (default: `docs/openapi.yaml` in the checkout under test). When you change the API, change the spec too; the contract tests fail on undocumented statuses, methods or response bodies, and on documented responses no scenario produces.
