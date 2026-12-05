@@ -26,6 +26,9 @@ def checkout_path(variable, default):
 SQLITE_TEST_DB = checkout_path("CERYX_TEST_SQLITE_PATH", "/var/lib/ceryx/test.db")
 CERYX_ROOT = checkout_path("CERYX_TEST_ROOT", "src")
 LE_STAGING_CA = "https://acme-staging-v02.api.letsencrypt.org/directory"
+# Pebble refuses certificates for subdomains of this domain
+# (tests/pebble/pebble-config.json).
+PEBBLE_BLOCKED_DOMAIN = "blocked.ceryx.test"
 OPENAPI_SPEC = checkout_path("CERYX_TEST_OPENAPI_SPEC", "docs/openapi.yaml")
 
 
