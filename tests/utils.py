@@ -25,6 +25,7 @@ def checkout_path(variable, default):
 # the tests never touches the dev database.
 SQLITE_TEST_DB = checkout_path("CERYX_TEST_SQLITE_PATH", "/var/lib/ceryx/test.db")
 CERYX_ROOT = checkout_path("CERYX_TEST_ROOT", "src")
+ENTRYPOINT = os.path.join(REPO_ROOT, "bin", "docker-entrypoint.sh")
 LE_STAGING_CA = "https://acme-staging-v02.api.letsencrypt.org/directory"
 # Pebble refuses certificates for subdomains of this domain
 # (tests/pebble/pebble-config.json).

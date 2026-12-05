@@ -16,29 +16,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # compose.test.yml runs on SQLite; its redis and redis-password
-        # profiles run the same stack on Redis, through their own test service.
         include:
           - setup: sqlite
-            service: test
+            service: test-sqlite
           - setup: redis
             service: test-redis
           - setup: redis-password
-            service: test-redis-password
+            service: test-redis
+            redis-password: ceryx
 
     env:
       COMPOSE_FILE: compose.test.yml
-      COMPOSE_PROFILES: ${{ matrix.setup }}
+      CERYX_REDIS_PASSWORD: ${{ matrix.redis-password }}
       IMAGE_TAG: ${{ github.sha }}
-      CERYX_DISABLE_LETS_ENCRYPT: "true"
       CERYX_TEST_RESULTS_DIR: /tmp/test-results
 
     steps:
       - uses: actions/checkout@v7.0.1
-
-      # GHCR names must be lowercase; owner names may not be.
-      - name: set image name
-        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v4.2.0
 
@@ -46,18 +40,16 @@ jobs:
         with:
           source: .
           files: compose.test.yml
-          targets: ceryx,test
+          targets: test
           load: true
           set: |
-            ceryx.cache-from=type=gha,scope=ceryx
-            ceryx.cache-to=type=gha,scope=ceryx,mode=max
             test.cache-from=type=gha,scope=test
             test.cache-to=type=gha,scope=test,mode=max
 
       # Facilitates CI log debugging
-      - run: docker compose run --rm --no-deps --entrypoint sh ceryx -c 'nginx -V; luajit -v'
+      - run: docker compose run --rm test sh -c 'nginx -V; luajit -v'
 
-      - run: docker compose run --rm --no-deps test luacheck src/nginx/lualib
+      - run: docker compose run --rm test luacheck src/nginx/lualib
 
       # Starts the services the test service depends on, then runs it.
       - name: pytest
@@ -119,16 +111,14 @@ jobs:
       - name: set image name
         run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
-      # Same build as the test job's ceryx service, so it comes from the cache.
+      # The test image builds on the same stages, so this comes from its cache.
       # Tags: the commit SHA, plus latest on main or the tag name on v* tags.
-      - uses: docker/bake-action@v7.5.0
+      - uses: docker/build-push-action@v7.4.0
         with:
-          source: .
-          files: compose.test.yml
-          targets: ceryx
+          context: .
+          target: runtime
           push: true
-          set: |
-            ceryx.target=final
-            ceryx.cache-from=type=gha,scope=ceryx
-            ceryx.tags=${{ env.IMAGE_NAME }}:${{ github.sha }}
-            ceryx.tags=${{ env.IMAGE_NAME }}:${{ github.ref == 'refs/heads/main' && 'latest' || github.ref_name }}
+          cache-from: type=gha,scope=test
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:${{ github.ref == 'refs/heads/main' && 'latest' || github.ref_name }}

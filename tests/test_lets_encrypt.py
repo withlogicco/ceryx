@@ -2,9 +2,9 @@
 
 These tests store Let's Encrypt state where resty.auto-ssl keeps it and read it
 back through a Ceryx with Let's Encrypt enabled, without a certificate
-authority. Against a Redis that requires a password (the test stack's
-redis-password profile), they also check that Let's Encrypt storage
-authenticates with CERYX_REDIS_PASSWORD.
+authority. Against a Redis that requires a password (CERYX_REDIS_PASSWORD in
+the test stack), they also check that Let's Encrypt storage authenticates with
+it.
 """
 
 import hashlib
