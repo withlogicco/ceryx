@@ -149,7 +149,9 @@ local function capture(command)
   -- appending the status code to the shell output, and then parsing that out
   -- (http://lua-users.org/lists/lua-l/2009-06/msg00133.html).
   local status_code_workaround = false
-  if not LUA52_MODE and not NGX_UNSTABLE_POPEN then
+  -- Ceryx: use the workaround under Lua 5.2 compatibility too; see the
+  -- Dockerfile.
+  if not NGX_UNSTABLE_POPEN then
     status_code_workaround = true
   end
 

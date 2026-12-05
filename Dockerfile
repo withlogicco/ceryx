@@ -57,6 +57,11 @@ RUN --mount=type=bind,source=bin/install-luarocks.sh,target=/tmp/install-luarock
     apt-get purge -y --auto-remove build-essential software-properties-common && \
     rm -rf /var/lib/apt/lists/* /tmp/luarocks_* /tmp/ceryx-luarocks-cache
 
+# Patched shell-games: upstream reports every lua-resty-auto-ssl command as
+# failed on Ubuntu 26.04's luajit (Lua 5.2 compatibility), as pclose() fails
+# with ECHILD once NGINX has reaped the command.
+COPY vendor/shell-games/shell-games.lua /usr/local/share/lua/5.1/shell-games.lua
+
 COPY --link --from=dockerize /usr/bin/dockerize /usr/local/bin/dockerize
 
 RUN mkdir -p /etc/ceryx/ssl /etc/ceryx/static /etc/nginx/sites-enabled /var/lib/ceryx /var/lib/ceryx/auto-ssl /usr/local/share/ceryx/lualib && \
