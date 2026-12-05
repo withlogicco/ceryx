@@ -32,15 +32,30 @@ services:
       CERYX_STORAGE_BACKEND: sqlite
       CERYX_SQLITE_PATH: /var/lib/ceryx/test.db
 
-  # Ceryx with Let's Encrypt enabled, for the tests that need it. Its
-  # certificate authority is never reached.
-  ceryx-lets-encrypt:
+  # Pebble, Let's Encrypt's test certificate authority, for the tests that
+  # issue certificates. It validates HTTP-01 challenges on port 80, so it can
+  # issue certificates for the Compose service names of the Ceryx on it.
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
+    command: -config /etc/pebble/pebble-config.json
+    volumes:
+      - ./tests/pebble/pebble-config.json:/etc/pebble/pebble-config.json:ro
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"
+      PEBBLE_WFE_NONCEREJECT: "0"
+
+  # Ceryx with Let's Encrypt enabled, on Pebble.
+  ceryx-pebble:
     extends:
       service: ceryx
     ports: !reset []
+    volumes:
+      - ./tests/pebble/dehydrated.sh:/etc/resty-auto-ssl/letsencrypt/conf.d/pebble.sh:ro
     environment:
       CERYX_DISABLE_LETS_ENCRYPT: "false"
-      CERYX_LETS_ENCRYPT_CA: http://127.0.0.1:9/directory
+      CERYX_LETS_ENCRYPT_CA: https://pebble:14000/dir
+    depends_on:
+      - pebble
 
   test:
     build:
@@ -54,7 +69,8 @@ services:
       CERYX_HOST: ceryx
       CERYX_TEST_API_URL: http://ceryx:8080
       CERYX_TEST_AUTO_START: "false"
-      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-lets-encrypt
+      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-pebble
+      CERYX_TEST_PEBBLE_URL: https://pebble:15000
       CERYX_TEST_SQLITE_PATH: /var/lib/ceryx/test.db
     volumes:
       - ./tests:/usr/src/app/tests:ro
@@ -66,7 +82,7 @@ services:
       - test_certificates:/usr/local/share/certificates
     depends_on:
       - ceryx
-      - ceryx-lets-encrypt
+      - ceryx-pebble
 
   # Profile redis: the same stack on Redis.
   redis:
@@ -85,10 +101,10 @@ services:
     depends_on:
       - redis
 
-  ceryx-redis-lets-encrypt:
+  ceryx-redis-pebble:
     profiles: [redis]
     extends:
-      service: ceryx-lets-encrypt
+      service: ceryx-pebble
     environment:
       CERYX_STORAGE_BACKEND: redis
       CERYX_REDIS_HOST: redis
@@ -104,10 +120,10 @@ services:
       CERYX_REDIS_HOST: redis
       CERYX_HOST: ceryx-redis
       CERYX_TEST_API_URL: http://ceryx-redis:8080
-      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-redis-lets-encrypt
+      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-redis-pebble
     depends_on: !override
       - ceryx-redis
-      - ceryx-redis-lets-encrypt
+      - ceryx-redis-pebble
 
   # Profile redis-password: the same stack on a Redis that requires a password.
   redis-password:
@@ -126,15 +142,16 @@ services:
     depends_on: !override
       - redis-password
 
-  ceryx-redis-password-lets-encrypt:
+  ceryx-redis-password-pebble:
     profiles: !override [redis-password]
     extends:
-      service: ceryx-redis-lets-encrypt
+      service: ceryx-redis-pebble
     environment:
       CERYX_REDIS_HOST: redis-password
       CERYX_REDIS_PASSWORD: ceryx
     depends_on: !override
       - redis-password
+      - pebble
 
   test-redis-password:
     profiles: !override [redis-password]
@@ -145,10 +162,10 @@ services:
       CERYX_REDIS_PASSWORD: ceryx
       CERYX_HOST: ceryx-redis-password
       CERYX_TEST_API_URL: http://ceryx-redis-password:8080
-      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-redis-password-lets-encrypt
+      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-redis-password-pebble
     depends_on: !override
       - ceryx-redis-password
-      - ceryx-redis-password-lets-encrypt
+      - ceryx-redis-password-pebble
 
 networks:
   default:

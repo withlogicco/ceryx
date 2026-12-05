@@ -35,6 +35,7 @@ RUN --mount=type=bind,source=bin/install-luarocks.sh,target=/tmp/install-luarock
     add-apt-repository -y universe && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
+    bsdextrautils \
     curl \
     git \
     libnginx-mod-http-lua \
@@ -56,6 +57,16 @@ RUN --mount=type=bind,source=bin/install-luarocks.sh,target=/tmp/install-luarock
     bash /tmp/install-luarocks.sh && \
     apt-get purge -y --auto-remove build-essential software-properties-common && \
     rm -rf /var/lib/apt/lists/* /tmp/luarocks_* /tmp/ceryx-luarocks-cache
+
+# Patched shell-games: upstream reports every lua-resty-auto-ssl command as
+# failed on Ubuntu 26.04's luajit (Lua 5.2 compatibility), as pclose() fails
+# with ECHILD once NGINX has reaped the command.
+COPY vendor/shell-games/shell-games.lua /usr/local/share/lua/5.1/shell-games.lua
+
+# dehydrated v0.7.2: lua-resty-auto-ssl ships 0.6.5, which predates parts of
+# RFC 8555 and can't get certificates from Pebble. It needs hexdump
+# (bsdextrautils).
+COPY --chmod=755 vendor/dehydrated/dehydrated /usr/local/bin/resty-auto-ssl/dehydrated
 
 COPY --link --from=dockerize /usr/bin/dockerize /usr/local/bin/dockerize
 

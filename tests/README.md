@@ -20,6 +20,8 @@ One pytest process targets one storage backend, selected by `CERYX_STORAGE_BACKE
 
 Do not add parallel `Test*Redis` and `Test*SQLite` classes or select by backend marker. Add one test and let the matrix run it once per backend.
 
+The Compose test stack issues certificates from Pebble, Let's Encrypt's test certificate authority, for the Compose service name of its Ceryx with Let's Encrypt enabled: Pebble validates the HTTP-01 challenge through that Ceryx. Ceryx keeps issued certificates in memory, so run `docker compose -f compose.test.yml down -v` before running the tests again on the same stack. Pebble refuses certificates for subdomains of `blocked.ceryx.test`, for tests that need issuance to fail. `tests/pebble/` holds the configuration of Pebble and of Ceryx's dehydrated on it, which skips TLS verification: a test root no trust store has signs Pebble's own HTTPS certificate.
+
 The `[tool.pytest]` table in `pyproject.toml` excludes `lets_encrypt` by default because ACME tests need public DNS and external network access. Run them against Let's Encrypt staging, with a domain that resolves publicly to this Ceryx on ports 80 and 443:
 
 ```bash
@@ -51,7 +53,8 @@ luacheck only sees `src/nginx/lualib`, so keep Lua code there rather than inline
 | `CERYX_REDIS_PASSWORD` | Password of that Redis, if it requires one (the test stack's `redis-password` profile: `ceryx`) |
 | `CERYX_TEST_SQLITE_PATH` | SQLite database the tests start Ceryx with and assert on (default: `/var/lib/ceryx/test.db`, separate from the app's `CERYX_SQLITE_PATH`) |
 | `CERYX_TEST_AUTO_START` | `false` to use an already running Ceryx (Compose) |
-| `CERYX_TEST_LETS_ENCRYPT_HOST` | Host of a running Ceryx with Let's Encrypt enabled, for the tests that need one (Compose: `ceryx-lets-encrypt`). Without it, the tests restart their own Ceryx with Let's Encrypt enabled for those tests. |
+| `CERYX_TEST_LETS_ENCRYPT_HOST` | Host of a running Ceryx with Let's Encrypt enabled, for the tests that need one (Compose: `ceryx-pebble`, on Pebble). Without it, the tests restart their own Ceryx with Let's Encrypt enabled, on a certificate authority they never reach, for those tests. |
+| `CERYX_TEST_PEBBLE_URL` | The management API of [Pebble](https://github.com/letsencrypt/pebble), for the tests that issue certificates from the Ceryx at `CERYX_TEST_LETS_ENCRYPT_HOST` (Compose: `https://pebble:15000`). Without it, those tests skip. |
 | `CERYX_TEST_ROOT`, `CERYX_TEST_NGINX_BIN` | Overrides for the checkout's `src/` and the NGINX binary (defaults: the checkout the tests live in, `nginx`). The tests render `src/templates` into a temporary directory, never into the checkout. |
 
 Path variables (`CERYX_TEST_ROOT`, `CERYX_TEST_SQLITE_PATH`, `CERYX_TEST_OPENAPI_SPEC`) resolve relative values against the checkout the tests live in, and treat an empty value as unset.

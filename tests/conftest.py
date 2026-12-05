@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 import redis
+import requests
 from utils import CERYX_ROOT, LE_STAGING_CA, SQLITE_TEST_DB
 
 NGINX_BIN = os.environ.get("CERYX_TEST_NGINX_BIN", "nginx")
@@ -360,6 +361,36 @@ def lets_encrypt_host(backend, ceryx_processes):
 
     ensure_ceryx_running(backend, ceryx_processes, LETS_ENCRYPT_SETTINGS)
     return CERYX_TEST_SERVICE
+
+
+class Pebble:
+    """Pebble, Let's Encrypt's test certificate authority.
+
+    The Compose test stack's Ceryx with Let's Encrypt enabled (lets_encrypt_host)
+    issues certificates from it.
+    """
+
+    def __init__(self, url):
+        self.url = url.rstrip("/")
+
+    def root_certificate(self):
+        """PEM of the root that Pebble's certificates chain to.
+
+        Pebble makes a new root every time it starts. Its own HTTPS certificate
+        is signed by a test root no trust store has.
+        """
+        response = requests.get(f"{self.url}/roots/0", verify=False, timeout=10)
+        response.raise_for_status()
+        return response.text
+
+
+@pytest.fixture
+def pebble():
+    """The Compose test stack's Pebble, at CERYX_TEST_PEBBLE_URL."""
+    url = os.environ.get("CERYX_TEST_PEBBLE_URL")
+    if not url:
+        pytest.skip("Needs Pebble: set CERYX_TEST_PEBBLE_URL.")
+    return Pebble(url)
 
 
 @pytest.fixture
