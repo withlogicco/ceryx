@@ -93,42 +93,6 @@ ENV CERYX_STORAGE_BACKEND=sqlite \
 
 CMD ["nginx", "-g", "daemon off;"]
 
-FROM ghcr.io/withlogicco/python:3.12 AS test
-
-ENV CERYX_DEBUG=true \
-    CERYX_DISABLE_LETS_ENCRYPT=true \
-    CERYX_STORAGE_BACKEND=sqlite
-
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl lua-check openssl && \
-    mkdir -p /etc/ceryx/ssl && \
-    openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \
-    -subj '/CN=sni-support-required-for-valid-ssl' \
-    -keyout /etc/ceryx/ssl/default.key \
-    -out /etc/ceryx/ssl/default.crt && \
-    rm -rf /var/lib/apt/lists/*
-
-# The tests render src/templates with dockerize, like the entrypoint does.
-COPY --link --from=dockerize /usr/bin/dockerize /usr/local/bin/dockerize
-
-# The uv cache mount makes a re-sync after a pyproject.toml-only change (for
-# example pytest settings) a local copy. CI builders start with an empty
-# cache mount; type=gha caches layers, not cache mounts.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=pyproject.toml,target=/usr/src/app/pyproject.toml \
-    --mount=type=bind,source=uv.lock,target=/usr/src/app/uv.lock \
-    uv sync --frozen
-
-# pytest reads its settings from pyproject.toml.
-COPY pyproject.toml ./
-COPY tests ./tests
-COPY src/templates ./src/templates
-COPY docs/openapi.yaml ./docs/openapi.yaml
-COPY .luacheckrc ./
-COPY src/nginx/lualib ./src/nginx/lualib
-
-CMD ["pytest", "tests/"]
-
 # The dev image's Python: a uv-managed (portable) interpreter and the venv
 # built on it, both under /opt/uv, copied into the Ubuntu-based dev image.
 FROM ghcr.io/withlogicco/python:3.12 AS venv
@@ -142,6 +106,35 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=/usr/src/app/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/usr/src/app/uv.lock \
     uv sync --frozen
+
+FROM runtime AS test
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends lua-check && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /usr/src/app
+
+COPY --link --from=venv /opt/uv/python /opt/uv/python
+COPY --link --from=venv /opt/uv/venv /opt/uv/venv
+
+ENV PATH=/opt/uv/venv/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/uv/venv \
+    CERYX_DEBUG=true \
+    CERYX_DISABLE_LETS_ENCRYPT=true \
+    CERYX_STORAGE_BACKEND=sqlite
+
+# pytest reads its settings from pyproject.toml.
+COPY pyproject.toml ./
+COPY .luacheckrc ./
+COPY bin/docker-entrypoint.sh ./bin/docker-entrypoint.sh
+COPY docs/openapi.yaml ./docs/openapi.yaml
+COPY src ./src
+COPY tests ./tests
+
+ENTRYPOINT []
+CMD ["pytest", "tests/"]
 
 FROM runtime AS devcontainer
 

@@ -1,40 +1,46 @@
-# Test stack. Extends the ceryx service in compose.yml, with its own project,
-# volumes, network and host ports, so it never touches a local stack or its
-# data. It runs on SQLite; the redis and redis-password profiles run the same
-# stack on Redis, without and with a password:
+# Test stack. The tests start Ceryx in their own container, on SQLite, or on
+# Redis with CERYX_STORAGE_BACKEND=redis; CERYX_REDIS_PASSWORD makes Redis
+# require that password:
 #
 #   docker compose -f compose.test.yml run --rm test
-#   docker compose -f compose.test.yml --profile redis run --rm test-redis
-#   docker compose -f compose.test.yml --profile redis-password run --rm test-redis-password
+#   CERYX_STORAGE_BACKEND=redis docker compose -f compose.test.yml run --rm test
+#   CERYX_STORAGE_BACKEND=redis CERYX_REDIS_PASSWORD=ceryx docker compose -f compose.test.yml run --rm test
 #
 # Run `docker compose -f compose.test.yml down -v` afterwards, or before
 # switching setups.
 name: ceryx-test
 
 services:
-  ceryx:
-    extends:
-      file: compose.yml
-      service: ceryx
+  test:
     build:
       context: .
-      target: runtime
-    ports: !override
-      - ${CERYX_EXTERNAL_HTTP_PORT:-18080}:80
-      - ${CERYX_EXTERNAL_HTTPS_PORT:-18443}:443
-      - ${CERYX_EXTERNAL_API_PORT:-18081}:8080
-    volumes:
-      - test_data:/var/lib/ceryx
-      - test_certificates:/usr/local/share/certificates
+      target: test
+    image: ceryx-test:${IMAGE_TAG:-latest}
     environment:
       CERYX_DEBUG: ${CERYX_DEBUG:-true}
-      CERYX_DISABLE_LETS_ENCRYPT: ${CERYX_DISABLE_LETS_ENCRYPT:-true}
-      CERYX_STORAGE_BACKEND: sqlite
-      CERYX_SQLITE_PATH: /var/lib/ceryx/test.db
+      CERYX_STORAGE_BACKEND: ${CERYX_STORAGE_BACKEND:-sqlite}
+      CERYX_REDIS_HOST: redis
+      CERYX_REDIS_PASSWORD: ${CERYX_REDIS_PASSWORD:-}
+      CERYX_HOST: 127.0.0.1
+      CERYX_TEST_LETS_ENCRYPT_HOST: pebble
+      CERYX_TEST_LETS_ENCRYPT_CA: https://pebble:14000/dir
+      CERYX_TEST_PEBBLE_URL: https://pebble:15000
+    # Pebble validates HTTP-01 challenges at its own name, and so reaches the
+    # tests' Ceryx in this shared network stack.
+    network_mode: service:pebble
+    volumes:
+      - ./tests:/usr/src/app/tests:ro
+      - ./src:/usr/src/app/src:ro
+      - ./bin/docker-entrypoint.sh:/usr/src/app/bin/docker-entrypoint.sh:ro
+      - ./docs/openapi.yaml:/usr/src/app/docs/openapi.yaml:ro
+      - ./.luacheckrc:/usr/src/app/.luacheckrc:ro
+      - ./tests/pebble/dehydrated.sh:/etc/resty-auto-ssl/letsencrypt/conf.d/pebble.sh:ro
+    depends_on:
+      - pebble
+      - redis
 
   # Pebble, Let's Encrypt's test certificate authority, for the tests that
-  # issue certificates. It validates HTTP-01 challenges on port 80, so it can
-  # issue certificates for the Compose service names of the Ceryx on it.
+  # issue certificates. It validates HTTP-01 challenges on port 80.
   pebble:
     image: ghcr.io/letsencrypt/pebble:2.10.3@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
     command: -config /etc/pebble/pebble-config.json
@@ -44,128 +50,12 @@ services:
       PEBBLE_VA_NOSLEEP: "1"
       PEBBLE_WFE_NONCEREJECT: "0"
 
-  # Ceryx with Let's Encrypt enabled, on Pebble.
-  ceryx-pebble:
-    extends:
-      service: ceryx
-    ports: !reset []
-    volumes:
-      - ./tests/pebble/dehydrated.sh:/etc/resty-auto-ssl/letsencrypt/conf.d/pebble.sh:ro
-    environment:
-      CERYX_DISABLE_LETS_ENCRYPT: "false"
-      CERYX_LETS_ENCRYPT_CA: https://pebble:14000/dir
-    depends_on:
-      - pebble
-
-  test:
-    build:
-      context: .
-      target: test
-    image: ceryx-test:${IMAGE_TAG:-latest}
-    environment:
-      CERYX_DEBUG: ${CERYX_DEBUG:-true}
-      CERYX_DISABLE_LETS_ENCRYPT: ${CERYX_DISABLE_LETS_ENCRYPT:-true}
-      CERYX_STORAGE_BACKEND: sqlite
-      CERYX_HOST: ceryx
-      CERYX_TEST_API_URL: http://ceryx:8080
-      CERYX_TEST_AUTO_START: "false"
-      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-pebble
-      CERYX_TEST_PEBBLE_URL: https://pebble:15000
-      CERYX_TEST_SQLITE_PATH: /var/lib/ceryx/test.db
-    volumes:
-      - ./tests:/usr/src/app/tests:ro
-      - ./src/templates:/usr/src/app/src/templates:ro
-      - ./docs/openapi.yaml:/usr/src/app/docs/openapi.yaml:ro
-      - ./src/nginx/lualib:/usr/src/app/src/nginx/lualib:ro
-      - ./.luacheckrc:/usr/src/app/.luacheckrc:ro
-      - test_data:/var/lib/ceryx
-      - test_certificates:/usr/local/share/certificates
-    depends_on:
-      - ceryx
-      - ceryx-pebble
-
-  # Profile redis: the same stack on Redis.
+  # Runs on SQLite too, where the tests leave it alone.
   redis:
-    profiles: [redis]
     image: redis:3.2.11-alpine
+    command: redis-server ${CERYX_REDIS_PASSWORD:+--requirepass ${CERYX_REDIS_PASSWORD}}
     volumes:
       - redis_test_data:/data
-
-  ceryx-redis:
-    profiles: [redis]
-    extends:
-      service: ceryx
-    environment:
-      CERYX_STORAGE_BACKEND: redis
-      CERYX_REDIS_HOST: redis
-    depends_on:
-      - redis
-
-  ceryx-redis-pebble:
-    profiles: [redis]
-    extends:
-      service: ceryx-pebble
-    environment:
-      CERYX_STORAGE_BACKEND: redis
-      CERYX_REDIS_HOST: redis
-    depends_on:
-      - redis
-
-  test-redis:
-    profiles: [redis]
-    extends:
-      service: test
-    environment:
-      CERYX_STORAGE_BACKEND: redis
-      CERYX_REDIS_HOST: redis
-      CERYX_HOST: ceryx-redis
-      CERYX_TEST_API_URL: http://ceryx-redis:8080
-      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-redis-pebble
-    depends_on: !override
-      - ceryx-redis
-      - ceryx-redis-pebble
-
-  # Profile redis-password: the same stack on a Redis that requires a password.
-  redis-password:
-    profiles: !override [redis-password]
-    extends:
-      service: redis
-    command: redis-server --requirepass ceryx
-
-  ceryx-redis-password:
-    profiles: !override [redis-password]
-    extends:
-      service: ceryx-redis
-    environment:
-      CERYX_REDIS_HOST: redis-password
-      CERYX_REDIS_PASSWORD: ceryx
-    depends_on: !override
-      - redis-password
-
-  ceryx-redis-password-pebble:
-    profiles: !override [redis-password]
-    extends:
-      service: ceryx-redis-pebble
-    environment:
-      CERYX_REDIS_HOST: redis-password
-      CERYX_REDIS_PASSWORD: ceryx
-    depends_on: !override
-      - redis-password
-      - pebble
-
-  test-redis-password:
-    profiles: !override [redis-password]
-    extends:
-      service: test-redis
-    environment:
-      CERYX_REDIS_HOST: redis-password
-      CERYX_REDIS_PASSWORD: ceryx
-      CERYX_HOST: ceryx-redis-password
-      CERYX_TEST_API_URL: http://ceryx-redis-password:8080
-      CERYX_TEST_LETS_ENCRYPT_HOST: ceryx-redis-password-pebble
-    depends_on: !override
-      - ceryx-redis-password
-      - ceryx-redis-password-pebble
 
 networks:
   default:
@@ -173,6 +63,4 @@ networks:
     name: ceryx-test
 
 volumes:
-  test_data:
-  test_certificates:
   redis_test_data:

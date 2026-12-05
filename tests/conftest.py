@@ -13,12 +13,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 import redis
 import requests
-from utils import CERYX_ROOT, LE_STAGING_CA, SQLITE_TEST_DB
+from utils import CERYX_ROOT, ENTRYPOINT, LE_STAGING_CA, SQLITE_TEST_DB
 
 NGINX_BIN = os.environ.get("CERYX_TEST_NGINX_BIN", "nginx")
-# The tests render the templates of the checkout they live in (the main
-# checkout or a local clone) into a temporary directory, the same way the
-# entrypoint renders them into /etc, and never write into the checkout.
+# The tests start Ceryx with the entrypoint, templates and Lua code of the
+# checkout they live in (the main checkout or a local clone). The entrypoint
+# renders the templates into a temporary directory, never into the checkout.
 TEMPLATES_DIR = os.path.join(CERYX_ROOT, "templates")
 CONFIG_ROOT = tempfile.mkdtemp(prefix="ceryx-test-config-")
 atexit.register(shutil.rmtree, CONFIG_ROOT, ignore_errors=True)
@@ -126,21 +126,16 @@ def kill_stray_ceryx_processes():
             )
 
 
-def render_nginx_config(env, config_root=CONFIG_ROOT):
-    """Render every template to the same path under config_root."""
-    arguments = ["/usr/local/bin/dockerize"]
-    for directory, _, files in os.walk(TEMPLATES_DIR):
-        for name in sorted(files):
-            template = os.path.join(directory, name)
-            destination = os.path.join(
-                config_root, os.path.relpath(template, TEMPLATES_DIR)
-            )
-            os.makedirs(os.path.dirname(destination), exist_ok=True)
-            arguments += ["-template", f"{template}:{destination}"]
+def entrypoint_environment(env, config_root=CONFIG_ROOT):
+    """env, for the entrypoint to render the checkout's templates into config_root."""
+    return {**env, "CERYX_TEMPLATES_DIR": TEMPLATES_DIR, "CERYX_CONFIG_ROOT": config_root}
 
+
+def render_nginx_config(env, config_root=CONFIG_ROOT):
+    """Render every template to the same path under config_root, with the entrypoint."""
     subprocess.run(
-        arguments,
-        env=env,
+        ["bash", ENTRYPOINT, "true"],
+        env=entrypoint_environment(env, config_root),
         check=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -160,26 +155,12 @@ def ceryx_processes():
     kill_stray_ceryx_processes()
 
 
-def auto_start_ceryx():
-    """Whether the tests start Ceryx themselves, rather than use a running one."""
-    return os.environ.get("CERYX_TEST_AUTO_START", "true").lower() not in {
-        "0",
-        "false",
-        "no",
-    }
-
-
 def ensure_ceryx_running(backend_type, ceryx_processes, settings=None, healthy=True):
     """Make sure Ceryx runs with backend_type and settings.
 
     settings: environment variables for Ceryx on top of the tests' own, e.g. to
     enable Let's Encrypt. The tests restart Ceryx when either changes.
     """
-    if not auto_start_ceryx():
-        if not wait_for_ceryx():
-            raise RuntimeError(f"Ceryx is not reachable for {backend_type} backend")
-        return
-
     settings = settings or {}
     configuration = repr((backend_type, sorted(settings.items())))
     current_configuration = os.environ.get("CERYX_TEST_RUNNING_CONFIGURATION")
@@ -214,18 +195,12 @@ def ensure_ceryx_running(backend_type, ceryx_processes, settings=None, healthy=T
     )
     env.update(settings)
 
-    render_nginx_config(env)
-
+    # The entrypoint execs NGINX, so process is NGINX once it has rendered the
+    # templates.
     process = subprocess.Popen(
-        [
-            NGINX_BIN,
-            "-c",
-            NGINX_CONF,
-            "-g",
-            "daemon off;",
-        ],
+        ["bash", ENTRYPOINT, NGINX_BIN, "-c", NGINX_CONF, "-g", "daemon off;"],
         cwd=CERYX_ROOT,
-        env=env,
+        env=entrypoint_environment(env),
         stdout=subprocess.DEVNULL,
         stderr=open(NGINX_ERROR_LOG, "w"),
     )
@@ -308,12 +283,9 @@ def backend(request, ceryx_processes):
 def restart_ceryx(backend, ceryx_processes):
     """Restart the tests' own Ceryx with extra environment variables.
 
-    Skips with the Compose test stack, whose Ceryx the tests can't restart. The
-    next test restarts Ceryx without them. Pass healthy=False for settings that
-    leave Ceryx unable to reach its storage.
+    The next test restarts Ceryx without them. Pass healthy=False for settings
+    that leave Ceryx unable to reach its storage.
     """
-    if not auto_start_ceryx():
-        pytest.skip("Needs a Ceryx the tests start themselves.")
 
     def restart(settings, healthy=True):
         ensure_ceryx_running(backend, ceryx_processes, settings, healthy)
@@ -332,42 +304,30 @@ def ceryx_error_log():
     return read
 
 
-# Let's Encrypt enabled, with a certificate authority that is never reached:
-# the tests that use it put Let's Encrypt state in storage themselves.
-LETS_ENCRYPT_SETTINGS = {
-    "CERYX_DISABLE_LETS_ENCRYPT": "false",
-    "CERYX_LETS_ENCRYPT_CA": "http://127.0.0.1:9/directory",
-}
-
-
 @pytest.fixture
 def lets_encrypt_host(backend, ceryx_processes):
-    """Host of a Ceryx with Let's Encrypt enabled, on the tests' storage.
+    """Host of the tests' own Ceryx, restarted with Let's Encrypt enabled.
 
-    The Compose test stack runs one as a separate service, named by
-    CERYX_TEST_LETS_ENCRYPT_HOST. Otherwise the tests restart their own Ceryx
-    with Let's Encrypt enabled, and the next test restarts it without.
+    Its certificate authority is CERYX_TEST_LETS_ENCRYPT_CA (Compose: Pebble),
+    or one that is never reached. The host is CERYX_TEST_LETS_ENCRYPT_HOST,
+    where that certificate authority reaches this Ceryx, or CERYX_HOST. The
+    next test restarts Ceryx without.
     """
-    host = os.environ.get("CERYX_TEST_LETS_ENCRYPT_HOST")
-    if host:
-        if not wait_for_ceryx(url=f"http://{host}:8080/api/routes"):
-            raise RuntimeError(f"{host} is not reachable")
-        return host
-
-    if not auto_start_ceryx():
-        pytest.skip(
-            "Needs a Ceryx with Let's Encrypt enabled: set CERYX_TEST_LETS_ENCRYPT_HOST."
-        )
-
-    ensure_ceryx_running(backend, ceryx_processes, LETS_ENCRYPT_SETTINGS)
-    return CERYX_TEST_SERVICE
+    settings = {
+        "CERYX_DISABLE_LETS_ENCRYPT": "false",
+        "CERYX_LETS_ENCRYPT_CA": os.environ.get(
+            "CERYX_TEST_LETS_ENCRYPT_CA", "http://127.0.0.1:9/directory"
+        ),
+    }
+    ensure_ceryx_running(backend, ceryx_processes, settings)
+    return os.environ.get("CERYX_TEST_LETS_ENCRYPT_HOST") or CERYX_TEST_SERVICE
 
 
 class Pebble:
     """Pebble, Let's Encrypt's test certificate authority.
 
-    The Compose test stack's Ceryx with Let's Encrypt enabled (lets_encrypt_host)
-    issues certificates from it.
+    In the Compose test stack, the tests' own Ceryx with Let's Encrypt enabled
+    (lets_encrypt_host) issues certificates from it.
     """
 
     def __init__(self, url):

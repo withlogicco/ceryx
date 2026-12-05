@@ -33,7 +33,6 @@ if [ "$CERYX_STORAGE_BACKEND" == "sqlite" ]; then
     chown -R www-data:www-data "$CERYX_SQLITE_DIR"
 else
     echo "Using Redis backend"
-    DOCKERIZE_ARGS+=(-wait "tcp://${CERYX_REDIS_HOST:-redis}:${CERYX_REDIS_PORT:-6379}")
 fi
 
 /usr/local/bin/dockerize "${DOCKERIZE_ARGS[@]}"
