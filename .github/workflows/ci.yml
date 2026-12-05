@@ -18,16 +18,15 @@ jobs:
       matrix:
         include:
           - setup: sqlite
-            backend: sqlite
+            service: test-sqlite
           - setup: redis
-            backend: redis
+            service: test-redis
           - setup: redis-password
-            backend: redis
+            service: test-redis
             redis-password: ceryx
 
     env:
       COMPOSE_FILE: compose.test.yml
-      CERYX_STORAGE_BACKEND: ${{ matrix.backend }}
       CERYX_REDIS_PASSWORD: ${{ matrix.redis-password }}
       IMAGE_TAG: ${{ github.sha }}
       CERYX_TEST_RESULTS_DIR: /tmp/test-results
@@ -57,7 +56,7 @@ jobs:
         run: |
           docker compose run --rm \
             -v "${CERYX_TEST_RESULTS_DIR}:${CERYX_TEST_RESULTS_DIR}" \
-            test pytest -v tests \
+            ${{ matrix.service }} pytest -v tests \
             --junitxml "${CERYX_TEST_RESULTS_DIR}/${{ matrix.setup }}.xml"
 
       - if: failure()

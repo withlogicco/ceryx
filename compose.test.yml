@@ -1,10 +1,10 @@
-# Test stack. The tests start Ceryx in their own container, on SQLite, or on
-# Redis with CERYX_STORAGE_BACKEND=redis; CERYX_REDIS_PASSWORD makes Redis
+# Test stack. The tests start Ceryx in their own container, on SQLite (test,
+# or test-sqlite) or on Redis (test-redis); CERYX_REDIS_PASSWORD makes Redis
 # require that password:
 #
 #   docker compose -f compose.test.yml run --rm test
-#   CERYX_STORAGE_BACKEND=redis docker compose -f compose.test.yml run --rm test
-#   CERYX_STORAGE_BACKEND=redis CERYX_REDIS_PASSWORD=ceryx docker compose -f compose.test.yml run --rm test
+#   docker compose -f compose.test.yml run --rm test-redis
+#   CERYX_REDIS_PASSWORD=ceryx docker compose -f compose.test.yml run --rm test-redis
 #
 # Run `docker compose -f compose.test.yml down -v` afterwards, or before
 # switching setups.
@@ -18,9 +18,7 @@ services:
     image: ceryx-test:${IMAGE_TAG:-latest}
     environment:
       CERYX_DEBUG: ${CERYX_DEBUG:-true}
-      CERYX_STORAGE_BACKEND: ${CERYX_STORAGE_BACKEND:-sqlite}
-      CERYX_REDIS_HOST: redis
-      CERYX_REDIS_PASSWORD: ${CERYX_REDIS_PASSWORD:-}
+      CERYX_STORAGE_BACKEND: sqlite
       CERYX_HOST: 127.0.0.1
       CERYX_TEST_LETS_ENCRYPT_HOST: pebble
       CERYX_TEST_LETS_ENCRYPT_CA: https://pebble:14000/dir
@@ -37,6 +35,19 @@ services:
       - ./tests/pebble/dehydrated.sh:/etc/resty-auto-ssl/letsencrypt/conf.d/pebble.sh:ro
     depends_on:
       - pebble
+
+  test-sqlite:
+    extends:
+      service: test
+
+  test-redis:
+    extends:
+      service: test
+    environment:
+      CERYX_STORAGE_BACKEND: redis
+      CERYX_REDIS_HOST: redis
+      CERYX_REDIS_PASSWORD: ${CERYX_REDIS_PASSWORD:-}
+    depends_on:
       - redis
 
   # Pebble, Let's Encrypt's test certificate authority, for the tests that
@@ -50,10 +61,9 @@ services:
       PEBBLE_VA_NOSLEEP: "1"
       PEBBLE_WFE_NONCEREJECT: "0"
 
-  # Runs on SQLite too, where the tests leave it alone.
   redis:
     image: redis:3.2.11-alpine
-    command: redis-server ${CERYX_REDIS_PASSWORD:+--requirepass ${CERYX_REDIS_PASSWORD}}
+    command: redis-server ${CERYX_REDIS_PASSWORD:+--requirepass ${CERYX_REDIS_PASSWORD:-}}
     volumes:
       - redis_test_data:/data
 
