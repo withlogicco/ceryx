@@ -50,7 +50,7 @@ else
 
     if not disable_lets_encrypt then
         ngx.log(ngx.INFO, "Passing SSL certificate handling for " .. host .. " to Let's Encrypt.")
-        auto_ssl:ssl_certificate()
+        require("letsencrypt"):ssl_certificate()
     else
         ngx.log(ngx.INFO, "Let's Encrypt disabled for " .. host .. ". Falling back to default certificate.")
     end

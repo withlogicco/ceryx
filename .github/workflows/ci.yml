@@ -57,6 +57,8 @@ jobs:
       # Facilitates CI log debugging
       - run: docker compose run --rm --no-deps --entrypoint sh ceryx -c 'nginx -V; luajit -v'
 
+      - run: docker compose run --rm --no-deps test luacheck src/nginx/lualib
+
       # Starts the services the test service depends on, then runs it.
       - name: pytest
         run: |

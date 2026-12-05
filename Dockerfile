@@ -89,7 +89,7 @@ ENV CERYX_DEBUG=true \
     CERYX_STORAGE_BACKEND=sqlite
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl openssl && \
+    apt-get install -y --no-install-recommends curl lua-check openssl && \
     mkdir -p /etc/ceryx/ssl && \
     openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \
     -subj '/CN=sni-support-required-for-valid-ssl' \
@@ -113,6 +113,8 @@ COPY pyproject.toml ./
 COPY tests ./tests
 COPY src/templates ./src/templates
 COPY docs/openapi.yaml ./docs/openapi.yaml
+COPY .luacheckrc ./
+COPY src/nginx/lualib ./src/nginx/lualib
 
 CMD ["pytest", "tests/"]
 
@@ -140,7 +142,8 @@ RUN apt-get update && \
     redis-tools \
     procps \
     iproute2 \
-    less && \
+    less \
+    lua-check && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app

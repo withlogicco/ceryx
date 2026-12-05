@@ -1,4 +1,4 @@
-auto_ssl = (require "resty.auto-ssl").new()
+local auto_ssl = (require "resty.auto-ssl").new()
 
 local redis = require "ceryx.redis"
 local routes = require "ceryx.routes"
@@ -50,3 +50,5 @@ end
 
 auto_ssl:init()
 require "resty.core"
+
+return auto_ssl

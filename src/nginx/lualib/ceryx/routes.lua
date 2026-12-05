@@ -53,7 +53,7 @@ local DEFAULT_SETTINGS = {
 }
 
 --- Legacy: Get route key for a source (backward compatibility)
-function getRouteKeyForSource(source)
+local function getRouteKeyForSource(source)
     if redis_ok then
         return redis.prefix .. ":routes:" .. source
     end
@@ -61,7 +61,7 @@ function getRouteKeyForSource(source)
 end
 
 --- Legacy: Get settings key for a source (backward compatibility)
-function getSettingsKeyForSource(source)
+local function getSettingsKeyForSource(source)
     if redis_ok then
         return redis.prefix .. ":settings:" .. source
     end
@@ -72,7 +72,7 @@ end
 -- @param settings Input settings table
 -- @param initSettings Optional initial settings
 -- @return Complete settings table
-function constructSettings(settings, initSettings)
+local function constructSettings(settings, initSettings)
     local result = {}
     
     -- Start with defaults
@@ -112,7 +112,7 @@ local CREATION_DEFAULTS = {
 --- The settings of a route being created: settings, plus the
 -- CERYX_ROUTE_SETTINGS_DEFAULT_* variables for those it doesn't pass.
 -- @return settings, or nil and an error naming a variable that isn't true or false
-function withCreationDefaults(settings)
+local function withCreationDefaults(settings)
     local result = {}
 
     if settings and settings ~= ngx.null then
@@ -138,7 +138,7 @@ end
 --- Serialize settings for API response
 -- @param settings Settings table
 -- @return Serialized settings table
-function serializeSettings(settings)
+local function serializeSettings(settings)
     local result = {}
     
     for _, key in ipairs(SETTING_FIELDS) do
@@ -182,7 +182,7 @@ end
 --- Check if target is invalid
 -- @param target Target value to check
 -- @return boolean
-function targetIsInValid(target)
+local function targetIsInValid(target)
     return not target or target == ngx.null or target == ""
 end
 
@@ -212,7 +212,7 @@ end
 -- @param source The source hostname
 -- @param redisClient Optional redis client (ignored, kept for backward compatibility)
 -- @return target URL or nil
-function getTargetForSource(source, redisClient)
+local function getTargetForSource(source, redisClient)
     local target = host_settings.getSettingForHost(source, "target", false)
 
     if targetIsInValid(target) then
@@ -238,7 +238,7 @@ end
 -- @param source The source hostname
 -- @param redisClient Optional redis client (ignored, kept for backward compatibility)
 -- @return mode string ('proxy' or 'redirect')
-function getModeForSource(source, redisClient)
+local function getModeForSource(source, redisClient)
     ngx.log(ngx.DEBUG, "Get routing mode for " .. source .. ".")
     
     local mode = host_settings.getSettingForHost(source, "mode", true)
@@ -254,7 +254,7 @@ end
 -- @param source The source hostname
 -- @param redisClient Optional redis client (ignored, kept for backward compatibility)
 -- @return Route table {source, target, settings} or nil
-function fetchAndSerializeRoute(source, redisClient)
+local function fetchAndSerializeRoute(source, redisClient)
     local target, meta = storage.get_route(source, false)
     
     if not target then
@@ -273,7 +273,7 @@ end
 --- Get route for source with caching
 -- @param source The source hostname
 -- @return Route table {target, mode} or nil
-function getRouteForSource(source)
+local function getRouteForSource(source)
     local route = {}
     local cache = ngx.shared.ceryx
     local redisClient = nil
@@ -311,7 +311,7 @@ end
 --- Get enforce_https setting for a source
 -- @param source The source hostname
 -- @return boolean
-function getEnforceHttpsForSource(source)
+local function getEnforceHttpsForSource(source)
     local enforce_https = host_settings.getSettingForHost(source, "enforce_https", true)
 
     if enforce_https == nil or enforce_https == ngx.null then
@@ -330,7 +330,7 @@ end
 -- @param target The target URL
 -- @param settings Optional settings table
 -- @return boolean success
-function setRoute(source, target, settings)
+local function setRoute(source, target, settings)
     settings = constructSettings(settings)
     local cache = ngx.shared.ceryx
 
@@ -343,7 +343,7 @@ end
 --- Delete a route
 -- @param source The source hostname
 -- @return boolean success
-function deleteRoute(source)
+local function deleteRoute(source)
     -- Clear from cache first
     local cache = ngx.shared.ceryx
     cache:delete(source)
@@ -354,7 +354,7 @@ end
 
 --- List all routes
 -- @return Array of route tables
-function listRoutes()
+local function listRoutes()
     local records = storage.list_routes()
     local routes = {}
     

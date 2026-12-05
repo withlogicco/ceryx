@@ -60,6 +60,8 @@ services:
       - ./tests:/usr/src/app/tests:ro
       - ./src/templates:/usr/src/app/src/templates:ro
       - ./docs/openapi.yaml:/usr/src/app/docs/openapi.yaml:ro
+      - ./src/nginx/lualib:/usr/src/app/src/nginx/lualib:ro
+      - ./.luacheckrc:/usr/src/app/.luacheckrc:ro
       - test_data:/var/lib/ceryx
       - test_certificates:/usr/local/share/certificates
     depends_on:
