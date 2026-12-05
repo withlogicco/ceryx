@@ -18,10 +18,10 @@ function exports.client()
 
     local res, err = red:connect(host, port)
 
-    -- Return if could not connect to Redis
+    -- End the request if Redis is unreachable
     if not res then
-        ngx.log(ngx.DEBUG, "Could not prepare Redis client: " .. err)
-        return ngx.exit(ngx.HTTP_SERVER_ERROR)
+        ngx.log(ngx.ERR, "Could not connect to Redis at ", host, ":", port, ": ", err)
+        return ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
     end
 
     ngx.log(ngx.DEBUG, "Redis client prepared.")
@@ -30,8 +30,8 @@ function exports.client()
         ngx.log(ngx.DEBUG, "Authenticating with Redis.")
         local res, err = red:auth(password)
         if not res then
-            ngx.ERR("Could not authenticate with Redis: ", err)
-            return ngx.exit(ngx.HTTP_SERVER_ERROR)
+            ngx.log(ngx.ERR, "Could not authenticate with Redis: ", err)
+            return ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
         end
     end
     ngx.log(ngx.DEBUG, "Authenticated with Redis.")

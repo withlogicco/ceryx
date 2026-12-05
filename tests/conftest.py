@@ -12,7 +12,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 import redis
-
 from utils import CERYX_ROOT, LE_STAGING_CA, SQLITE_TEST_DB
 
 NGINX_BIN = os.environ.get("CERYX_TEST_NGINX_BIN", "nginx")
@@ -55,7 +54,6 @@ def pytest_configure(config):
     configure_lets_encrypt_staging(config)
 
 
-
 def configure_lets_encrypt_staging(config):
     """Enable Let's Encrypt staging for `CERYX_LE_STAGING_DOMAIN=... pytest -m lets_encrypt`.
 
@@ -87,7 +85,7 @@ def clear_sqlite_database():
         conn.close()
 
 
-def wait_for_ceryx(timeout=20, url=API_HEALTH_URL, process=None):
+def wait_for_ceryx(timeout=20, url=API_HEALTH_URL, process=None, healthy=True):
     """Wait until the API answers; stop early if process (NGINX) exits."""
     import requests
 
@@ -97,7 +95,7 @@ def wait_for_ceryx(timeout=20, url=API_HEALTH_URL, process=None):
             return False
         try:
             response = requests.get(url, timeout=1)
-            if response.status_code < 500:
+            if response.status_code < 500 or not healthy:
                 return True
         except requests.RequestException:
             pass
@@ -163,10 +161,14 @@ def ceryx_processes():
 
 def auto_start_ceryx():
     """Whether the tests start Ceryx themselves, rather than use a running one."""
-    return os.environ.get("CERYX_TEST_AUTO_START", "true").lower() not in {"0", "false", "no"}
+    return os.environ.get("CERYX_TEST_AUTO_START", "true").lower() not in {
+        "0",
+        "false",
+        "no",
+    }
 
 
-def ensure_ceryx_running(backend_type, ceryx_processes, settings=None):
+def ensure_ceryx_running(backend_type, ceryx_processes, settings=None, healthy=True):
     """Make sure Ceryx runs with backend_type and settings.
 
     settings: environment variables for Ceryx on top of the tests' own, e.g. to
@@ -180,7 +182,9 @@ def ensure_ceryx_running(backend_type, ceryx_processes, settings=None):
     settings = settings or {}
     configuration = repr((backend_type, sorted(settings.items())))
     current_configuration = os.environ.get("CERYX_TEST_RUNNING_CONFIGURATION")
-    if current_configuration == configuration and wait_for_ceryx(timeout=1):
+    if current_configuration == configuration and wait_for_ceryx(
+        timeout=1, healthy=healthy
+    ):
         return
 
     for process in ceryx_processes.values():
@@ -227,7 +231,7 @@ def ensure_ceryx_running(backend_type, ceryx_processes, settings=None):
     ceryx_processes[backend_type] = process
     os.environ["CERYX_TEST_RUNNING_CONFIGURATION"] = configuration
 
-    if not wait_for_ceryx(process=process):
+    if not wait_for_ceryx(process=process, healthy=healthy):
         stop_ceryx_process(process)
         ceryx_processes.pop(backend_type, None)
         os.environ.pop("CERYX_TEST_RUNNING_CONFIGURATION", None)
@@ -304,15 +308,27 @@ def restart_ceryx(backend, ceryx_processes):
     """Restart the tests' own Ceryx with extra environment variables.
 
     Skips with the Compose test stack, whose Ceryx the tests can't restart. The
-    next test restarts Ceryx without them.
+    next test restarts Ceryx without them. Pass healthy=False for settings that
+    leave Ceryx unable to reach its storage.
     """
     if not auto_start_ceryx():
         pytest.skip("Needs a Ceryx the tests start themselves.")
 
-    def restart(settings):
-        ensure_ceryx_running(backend, ceryx_processes, settings)
+    def restart(settings, healthy=True):
+        ensure_ceryx_running(backend, ceryx_processes, settings, healthy)
 
     return restart
+
+
+@pytest.fixture
+def ceryx_error_log():
+    """Read what the tests' own Ceryx has logged since it last started."""
+
+    def read():
+        with open(NGINX_ERROR_LOG) as error_log:
+            return error_log.read()
+
+    return read
 
 
 # Let's Encrypt enabled, with a certificate authority that is never reached:
@@ -338,7 +354,9 @@ def lets_encrypt_host(backend, ceryx_processes):
         return host
 
     if not auto_start_ceryx():
-        pytest.skip("Needs a Ceryx with Let's Encrypt enabled: set CERYX_TEST_LETS_ENCRYPT_HOST.")
+        pytest.skip(
+            "Needs a Ceryx with Let's Encrypt enabled: set CERYX_TEST_LETS_ENCRYPT_HOST."
+        )
 
     ensure_ceryx_running(backend, ceryx_processes, LETS_ENCRYPT_SETTINGS)
     return CERYX_TEST_SERVICE
