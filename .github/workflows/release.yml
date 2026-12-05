@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: docker/login-action@v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v4.2.0
+
+      # GHCR names must be lowercase; owner names may not be.
+      - name: set image name
+        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      # vX.Y.Z also moves vX.Y and vX; pre-releases (vX.Y.Z-rc1) do not.
+      - name: tag release
+        run: |
+          tags=(-t "${IMAGE_NAME}:${GITHUB_REF_NAME}")
+          if [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            major="${BASH_REMATCH[1]}"
+            minor="${BASH_REMATCH[2]}"
+            tags+=(-t "${IMAGE_NAME}:v${major}.${minor}" -t "${IMAGE_NAME}:v${major}")
+          fi
+          docker buildx imagetools create "${tags[@]}" "${IMAGE_NAME}:${GITHUB_SHA}"
+          docker buildx imagetools inspect "${IMAGE_NAME}:${GITHUB_REF_NAME}"

@@ -3,11 +3,9 @@ name: CI
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   test:
@@ -104,7 +102,11 @@ jobs:
     needs: test-summary
 
     # Branches other than main only run the tests.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -120,7 +122,7 @@ jobs:
         run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       # Same build as the test job's ceryx service, so it comes from the cache.
-      # Tags: the commit SHA, plus latest on main or the tag name on v* tags.
+      # Tags: the commit SHA and latest.
       - uses: docker/bake-action@v7.5.0
         with:
           source: .
@@ -131,4 +133,4 @@ jobs:
             ceryx.target=final
             ceryx.cache-from=type=gha,scope=ceryx
             ceryx.tags=${{ env.IMAGE_NAME }}:${{ github.sha }}
-            ceryx.tags=${{ env.IMAGE_NAME }}:${{ github.ref == 'refs/heads/main' && 'latest' || github.ref_name }}
+            ceryx.tags=${{ env.IMAGE_NAME }}:latest
