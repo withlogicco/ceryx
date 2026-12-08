@@ -104,3 +104,95 @@ def create_certificates_for_host(host):
     os.chmod(key_path, EVERYBODY_CAN_READ)
 
     return certificate_path, key_path
+
+
+def _openssl(*arguments):
+    subprocess.run(
+        ["openssl", *arguments],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=True,
+    )
+
+
+def _issue_certificate(path, subject, extensions, issuer_path=None):
+    """Write path.key and path.crt, signed by issuer_path's or self-signed.
+
+    Returns the certificate path.
+    """
+    key_path, certificate_path = f"{path}.key", f"{path}.crt"
+    with open(f"{path}.ext", "w") as extensions_file:
+        extensions_file.write("".join(f"{line}\n" for line in extensions))
+
+    if issuer_path is None:
+        signing = ["-key", key_path]
+    else:
+        signing = ["-CA", f"{issuer_path}.crt", "-CAkey", f"{issuer_path}.key"]
+
+    _openssl("genpkey", "-algorithm", "RSA", "-out", key_path)
+    _openssl("req", "-new", "-key", key_path, "-subj", subject, "-out", f"{path}.csr")
+    _openssl(
+        "x509", "-req", "-days", "1", "-in", f"{path}.csr", *signing,
+        "-extfile", f"{path}.ext", "-out", certificate_path,
+    )  # fmt: skip
+    os.chmod(certificate_path, EVERYBODY_CAN_READ)
+    os.chmod(key_path, EVERYBODY_CAN_READ)
+    return certificate_path
+
+
+def create_certificate_chain_for_host(host):
+    """A certificate for host, signed by an intermediate that a test root signs.
+
+    Returns the paths of the root certificate, the host certificate, its key
+    and the intermediate certificate. Only a client that receives the
+    intermediate from the server can verify the host certificate against the
+    root.
+    """
+    base_path = f"{CERTIFICATE_ROOT}/{host}"
+    ca_extensions = [
+        "keyUsage=critical,keyCertSign,cRLSign",
+        "subjectKeyIdentifier=hash",
+    ]
+
+    root_path = _issue_certificate(
+        f"{base_path}.root",
+        "/CN=Ceryx Test Root",
+        ["basicConstraints=critical,CA:true", *ca_extensions],
+    )
+    intermediate_path = _issue_certificate(
+        f"{base_path}.intermediate",
+        "/CN=Ceryx Test Intermediate",
+        [
+            "basicConstraints=critical,CA:true,pathlen:0",
+            *ca_extensions,
+            "authorityKeyIdentifier=keyid:always",
+        ],
+        issuer_path=f"{base_path}.root",
+    )
+    certificate_path = _issue_certificate(
+        base_path,
+        f"/CN={host}",
+        [
+            "basicConstraints=critical,CA:false",
+            "keyUsage=critical,digitalSignature,keyEncipherment",
+            "extendedKeyUsage=serverAuth",
+            f"subjectAltName=DNS:{host}",
+            "authorityKeyIdentifier=keyid:always",
+        ],
+        issuer_path=f"{base_path}.intermediate",
+    )
+
+    return root_path, certificate_path, f"{base_path}.key", intermediate_path
+
+
+def verify_served_certificate(host, cafile):
+    """Complete a verified TLS handshake for host, trusting only cafile.
+
+    Raises ssl.SSLCertVerificationError when Ceryx does not send a chain that
+    leads to cafile.
+    """
+    context = ssl.create_default_context(cafile=cafile)
+    destination = os.environ.get("CERYX_HOST", "ceryx")
+    with socket.create_connection((destination, 443), timeout=10) as raw:
+        with context.wrap_socket(raw, server_hostname=host):
+            pass

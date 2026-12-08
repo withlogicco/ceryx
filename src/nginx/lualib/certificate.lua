@@ -20,9 +20,45 @@ mtls.request_client_certificate(host)
 
 local host_certificates = certificates.getCertificatesForHost(host)
 
+--- Whether an intermediate chain is stored with the certificate
+-- @param host_certificates Table with certificate and an optional chain
+-- @return boolean
+local function has_chain(host_certificates)
+    local chain = host_certificates["chain"]
+    return type(chain) == "string" and chain ~= ""
+end
+
+--- The certificate followed by its stored intermediate chain, if any, as one PEM
+-- @param host_certificates Table with certificate and an optional chain
+-- @return PEM string
+local function fullchain_pem(host_certificates)
+    local certificate = host_certificates["certificate"]
+
+    if not has_chain(host_certificates) then
+        return certificate
+    end
+
+    if certificate:sub(-1) ~= "\n" then
+        certificate = certificate .. "\n"
+    end
+
+    return certificate .. host_certificates["chain"]
+end
+
 if host_certificates ~= nil then
-    -- Convert data from PEM to DER
-    local certificate_der, certificate_der_err = ssl.cert_pem_to_der(host_certificates["certificate"])
+    -- Convert data from PEM to DER, with the intermediate chain after the certificate
+    local certificate_der, certificate_der_err = ssl.cert_pem_to_der(fullchain_pem(host_certificates))
+
+    -- A stored chain that does not convert must not stop the certificate from being served
+    if not certificate_der and has_chain(host_certificates) then
+        ngx.log(
+            ngx.WARN,
+            "Could not convert the SSL certificate chain for " .. host .. " to DER, "
+                .. "serving the certificate without it. Error: " .. (certificate_der_err or "")
+        )
+        certificate_der, certificate_der_err = ssl.cert_pem_to_der(host_certificates["certificate"])
+    end
+
     if not certificate_der or certificate_der_err then
         ngx.log(ngx.ERR, "Could not convert SSL Certificate to DER. Error: " .. (certificate_der_err or ""))
         ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
