@@ -49,6 +49,8 @@ def ceryx_api_url(path=""):
 def served_certificate_fingerprint(host, alpn=None):
     """SHA-256 of the certificate Ceryx presents for host (SNI).
 
+    With host None, the client sends no SNI.
+
     With alpn, also offer that protocol and assert it was negotiated.
     """
     context = ssl.create_default_context()
