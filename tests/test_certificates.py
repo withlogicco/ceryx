@@ -29,6 +29,21 @@ def test_default_certificate_from_environment(backend, restart_ceryx, prefix):
     assert served == fingerprint(certificate_path)
 
 
+def test_default_certificate_without_sni(backend, restart_ceryx, ceryx_error_log):
+    """A client that sends no SNI, like a probe hitting the IP, gets the default certificate."""
+    certificate_path, key_path = create_certificates_for_host("no-sni.ceryx.test")
+    restart_ceryx(
+        {
+            "CERYX_TLS_DEFAULT_CERTIFICATE": certificate_path,
+            "CERYX_TLS_DEFAULT_KEY": key_path,
+        }
+    )
+
+    served = served_certificate_fingerprint(None)
+    assert served == fingerprint(certificate_path)
+    assert "runtime error" not in ceryx_error_log()
+
+
 class TestCertificates:
     """Test suite for SSL certificate functionality."""
 
