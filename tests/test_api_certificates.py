@@ -3,9 +3,11 @@ import requests
 from client import CeryxTestClient
 from utils import (
     ceryx_api_url,
+    create_certificate_chain_for_host,
     create_certificates_for_host,
     pem_fingerprint,
     served_certificate_fingerprint,
+    verify_served_certificate,
 )
 
 
@@ -161,6 +163,53 @@ class TestAPICertificates:
 
         response = requests.get(f"{api_url}/{test_host}")
         assert response.status_code == 404
+
+    def test_serves_the_stored_chain(self, backend, api_url, test_host):
+        """Clients that trust only the root verify a certificate stored with its chain."""
+        root_path, cert_path, key_path, intermediate_path = (
+            create_certificate_chain_for_host(test_host)
+        )
+        with (
+            open(cert_path) as certificate,
+            open(key_path) as key,
+            open(intermediate_path) as intermediate,
+        ):
+            payload = {
+                "domain": test_host,
+                "certificate": certificate.read(),
+                "private_key": key.read(),
+                "chain": intermediate.read(),
+            }
+
+        response = requests.post(api_url, json=payload)
+        assert response.status_code == 201
+
+        assert served_certificate_fingerprint(test_host) == pem_fingerprint(
+            payload["certificate"]
+        )
+        verify_served_certificate(test_host, cafile=root_path)
+
+    def test_serves_the_certificate_when_the_stored_chain_is_broken(
+        self, backend, api_url, test_host, ceryx_error_log
+    ):
+        """A stored chain that does not parse is left out instead of failing TLS."""
+        payload = create_certificate_payload(test_host)
+        payload["chain"] = (
+            "-----BEGIN CERTIFICATE-----\n"
+            "bm90IGEgY2VydGlmaWNhdGU=\n"
+            "-----END CERTIFICATE-----\n"
+        )
+
+        response = requests.post(api_url, json=payload)
+        assert response.status_code == 201
+
+        assert served_certificate_fingerprint(test_host) == pem_fingerprint(
+            payload["certificate"]
+        )
+        assert (
+            f"Could not convert the SSL certificate chain for {test_host}"
+            in ceryx_error_log()
+        )
 
 
 class TestAPICertificateUpdate:
