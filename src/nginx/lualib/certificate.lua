@@ -28,26 +28,21 @@ local function has_chain(host_certificates)
     return type(chain) == "string" and chain ~= ""
 end
 
---- The certificate followed by its stored intermediate chain, if any, as one PEM
+--- Build the full certificate chain as one PEM: the certificate followed by a
+-- newline, then the stored intermediate chain, if any. OpenSSL ignores the
+-- blank line between the parts and anything after the last block.
 -- @param host_certificates Table with certificate and an optional chain
 -- @return PEM string
-local function fullchain_pem(host_certificates)
+local function build_fullchain(host_certificates)
     local certificate = host_certificates["certificate"]
-
-    if not has_chain(host_certificates) then
-        return certificate
-    end
-
-    if certificate:sub(-1) ~= "\n" then
-        certificate = certificate .. "\n"
-    end
-
-    return certificate .. host_certificates["chain"]
+    local chain = host_certificates["chain"] or ""
+    return certificate .. "\n" .. chain
 end
 
 if host_certificates ~= nil then
     -- Convert data from PEM to DER, with the intermediate chain after the certificate
-    local certificate_der, certificate_der_err = ssl.cert_pem_to_der(fullchain_pem(host_certificates))
+    local fullchain = build_fullchain(host_certificates)
+    local certificate_der, certificate_der_err = ssl.cert_pem_to_der(fullchain)
 
     -- A stored chain that does not convert must not stop the certificate from being served
     if not certificate_der and has_chain(host_certificates) then
