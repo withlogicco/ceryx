@@ -211,6 +211,21 @@ class TestAPICertificates:
             in ceryx_error_log()
         )
 
+    def test_serves_the_certificate_when_the_stored_chain_is_not_a_string(
+        self, backend, api_url, test_host
+    ):
+        """A stored chain that is not a string (JSON object or array) is ignored."""
+        for chain in ({"not": "a chain"}, ["not", "a", "chain"]):
+            payload = create_certificate_payload(test_host)
+            payload["chain"] = chain
+
+            response = requests.post(api_url, json=payload)
+            assert response.status_code == 201
+
+            assert served_certificate_fingerprint(test_host) == pem_fingerprint(
+                payload["certificate"]
+            )
+
 
 class TestAPICertificateUpdate:
     """PUT /api/certificates/{domain} updates an existing certificate."""

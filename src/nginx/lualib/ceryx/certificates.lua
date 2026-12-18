@@ -64,11 +64,17 @@ local function getCertificatesFromStorage(host, fallback_to_wildcard)
         ngx.log(ngx.ERR, "Invalid certificate bundle format for " .. host)
         return nil
     end
-    
+
+    -- A stored JSON null decodes to cjson.null; treat it as no chain
+    local chain = cert_bundle.chain
+    if chain == ngx.null then
+        chain = nil
+    end
+
     return {
         certificate = cert_bundle.certificate,
         key = cert_bundle.private_key,
-        chain = cert_bundle.chain,
+        chain = chain,
         meta = meta
     }
 end
