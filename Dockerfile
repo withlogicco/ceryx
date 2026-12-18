@@ -70,7 +70,7 @@ COPY --chmod=755 vendor/dehydrated/dehydrated /usr/local/bin/resty-auto-ssl/dehy
 
 COPY --link --from=dockerize /usr/bin/dockerize /usr/local/bin/dockerize
 
-RUN mkdir -p /etc/ceryx/ssl /etc/ceryx/static /etc/nginx/sites-enabled /var/lib/ceryx /var/lib/ceryx/auto-ssl /usr/local/share/ceryx/lualib && \
+RUN mkdir -p /etc/ceryx/ssl /etc/ceryx/static /var/lib/ceryx /var/lib/ceryx/auto-ssl /usr/local/share/ceryx/lualib && \
     chown -R ${user}:${group} /var/lib/ceryx && \
     openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \
     -subj '/CN=sni-support-required-for-valid-ssl' \
@@ -84,7 +84,7 @@ COPY --chmod=755 bin/docker-entrypoint.sh /entrypoint.sh
 
 # The entrypoint renders /etc/ceryx/templates into /etc; drop the package
 # nginx.conf so it is rendered even with dockerize -no-overwrite.
-RUN rm -f /etc/nginx/nginx.conf /etc/nginx/conf.d/default.conf /etc/nginx/sites-enabled/default
+RUN rm -f /etc/nginx/nginx.conf /etc/nginx/conf.d/default.conf
 
 ENTRYPOINT ["/entrypoint.sh"]
 
