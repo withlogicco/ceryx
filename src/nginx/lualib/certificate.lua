@@ -20,9 +20,39 @@ mtls.request_client_certificate(host)
 
 local host_certificates = certificates.getCertificatesForHost(host)
 
+--- Get the stored intermediate chain for the host.
+-- Returns the chain when it is a string; anything else
+-- (including a stored JSON null or a JSON object or array) has no chain.
+-- @param host_certificates Table with certificate and an optional chain
+-- @return chain PEM string, or ""
+local function get_chain(host_certificates)
+    local chain = host_certificates.chain
+
+    if type(chain) == "string" then
+        return chain
+    end
+
+    return ""
+end
+
 if host_certificates ~= nil then
-    -- Convert data from PEM to DER
-    local certificate_der, certificate_der_err = ssl.cert_pem_to_der(host_certificates["certificate"])
+    -- Convert data from PEM to DER, with the intermediate chain after the certificate
+    local certificate = host_certificates["certificate"]
+    local chain = get_chain(host_certificates)
+    local fullchain = certificate .. "\n" .. chain
+
+    local certificate_der, certificate_der_err = ssl.cert_pem_to_der(fullchain)
+
+    -- A stored chain that does not convert must not stop the certificate from being served
+    if not certificate_der and chain ~= "" then
+        ngx.log(
+            ngx.WARN,
+            "Could not convert the SSL certificate chain for " .. host .. " to DER, "
+                .. "serving the certificate without it. Error: " .. (certificate_der_err or "")
+        )
+        certificate_der, certificate_der_err = ssl.cert_pem_to_der(certificate)
+    end
+
     if not certificate_der or certificate_der_err then
         ngx.log(ngx.ERR, "Could not convert SSL Certificate to DER. Error: " .. (certificate_der_err or ""))
         ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
