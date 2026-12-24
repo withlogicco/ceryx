@@ -1,4 +1,5 @@
 import atexit
+import json
 import os
 import shutil
 import socket
@@ -8,7 +9,7 @@ import tempfile
 import threading
 import time
 import uuid
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 import pytest
 import redis
@@ -377,6 +378,37 @@ def mock_upstream():
     # Shutdown server
     server.shutdown()
     thread.join(timeout=1)
+
+
+@pytest.fixture
+def echo_upstream():
+    """Upstream that answers with JSON describing the request it received."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps(
+                {
+                    "path": self.path,
+                    "host": self.headers.get("Host"),
+                    "proto": self.headers.get("X-Forwarded-Proto"),
+                    "forwarded_for": self.headers.get("X-Forwarded-For"),
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://{socket.gethostname()}:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+    thread.join()
 
 
 @pytest.fixture
