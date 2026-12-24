@@ -1,9 +1,44 @@
+import json
+import os
+import socket
+import ssl
 import time
 
 import pytest
 import requests
 from client import CeryxTestClient
 from utils import ceryx_api_base_url, ceryx_api_url
+
+
+def received_host(request_target, host_header, tls=False):
+    """Host echo_upstream received for a raw request through Ceryx.
+
+    Raw, so the test controls the request line and Host header byte for byte:
+    HTTP clients normalise both. HTTP/1.0, so Ceryx does not chunk the body.
+    """
+    destination = os.environ.get("CERYX_HOST", "ceryx")
+    request = (
+        f"GET {request_target} HTTP/1.0\r\n"
+        f"Host: {host_header}\r\n"
+        "Connection: close\r\n\r\n"
+    ).encode()
+
+    with socket.create_connection((destination, 443 if tls else 80), timeout=10) as raw:
+        connection = raw
+        if tls:
+            context = ssl.create_default_context()
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+            connection = context.wrap_socket(raw, server_hostname=host_header.split(":")[0])
+        with connection:
+            connection.sendall(request)
+            response = b""
+            while chunk := connection.recv(65536):
+                response += chunk
+
+    head, body = response.split(b"\r\n\r\n", 1)
+    assert head.split(b" ")[1] == b"200", head
+    return json.loads(body)["host"]
 
 
 class TestRoutes:
@@ -307,3 +342,46 @@ class TestRoutes:
 
         response = client.get(f"http://{test_host}/")
         assert response.status_code == 200
+
+    @pytest.mark.parametrize("scheme", ["http", "https"])
+    def test_upstream_receives_route_host(
+        self, backend, client, api_url, test_host, echo_upstream, scheme
+    ):
+        """The upstream should receive the hostname Ceryx routed the request by."""
+        route_data = {"source": test_host, "target": echo_upstream}
+        assert requests.post(api_url, json=route_data).status_code == 201
+
+        response = client.get(f"{scheme}://{test_host}/", verify=False)
+
+        assert response.status_code == 200
+        assert response.json()["host"] == test_host
+
+    @pytest.mark.parametrize("tls", [False, True], ids=["http", "https"])
+    @pytest.mark.parametrize(
+        "request_target, host_header",
+        [
+            # Conflicting authorities: NGINX routes (and applies HTTPS and mTLS
+            # policies) by the request line's, so the upstream must get it too.
+            pytest.param("http://{host}/", "other-{host}", id="conflicting-authority"),
+            pytest.param("/", "{upper}", id="mixed-case"),
+            pytest.param("/", "{host}:{port}", id="explicit-port"),
+        ],
+    )
+    def test_upstream_receives_normalised_route_host(
+        self, backend, api_url, test_host, echo_upstream, request_target, host_header, tls
+    ):
+        """
+        The upstream should receive the lowercase, port-less hostname Ceryx
+        routed the request by, whatever the Host header said.
+        """
+        route_data = {"source": test_host, "target": echo_upstream}
+        assert requests.post(api_url, json=route_data).status_code == 201
+
+        values = {"host": test_host, "upper": test_host.upper(), "port": 443 if tls else 80}
+        if tls and request_target.startswith("http://"):
+            request_target = request_target.replace("http://", "https://", 1)
+
+        assert (
+            received_host(request_target.format(**values), host_header.format(**values), tls)
+            == test_host
+        )

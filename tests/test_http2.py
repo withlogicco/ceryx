@@ -26,30 +26,6 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
-@pytest.fixture
-def echo_upstream():
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            body = json.dumps({"path": self.path, "host": self.headers.get("Host"),
-                               "proto": self.headers.get("X-Forwarded-Proto"),
-                               "forwarded_for": self.headers.get("X-Forwarded-For")}).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://{socket.gethostname()}:{server.server_port}"
-    server.shutdown()
-    server.server_close()
-    thread.join()
-
-
 def request(host, path="/", *, version="--http2", cert=None, scheme="https", client_cert=None):
     destination = os.environ.get("CERYX_HOST", "ceryx")
     port = 443 if scheme == "https" else 80
